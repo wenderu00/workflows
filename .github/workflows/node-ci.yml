@@ -1,0 +1,34 @@
+name: Node CI
+
+# Workflow reutilizável: checkout, Node pela .nvmrc, npm ci e os scripts
+# pedidos em `scripts`. Script ausente no package.json é pulado.
+on:
+  workflow_call:
+    inputs:
+      scripts:
+        description: Scripts do package.json a rodar, em ordem, separados por espaço
+        type: string
+        default: lint typecheck test
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Scripts
+        env:
+          SCRIPTS: ${{ inputs.scripts }}
+        run: |
+          for s in $SCRIPTS; do
+            echo "::group::npm run $s"
+            npm run --if-present "$s"
+            echo "::endgroup::"
+          done
