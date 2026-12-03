@@ -10,19 +10,19 @@ on:
   workflow_call:
     inputs:
       servico:
-        description: Nome do serviço no docker-compose da VPS e da imagem no ghcr (ex.: algebrico)
+        description: "Nome do serviço no docker-compose da VPS e da imagem no ghcr (ex.: algebrico)"
         type: string
         required: true
       base-path:
-        description: Caminho do projeto na VPS, igual ao handle_path do Caddyfile (ex.: /algebrico)
+        description: "Caminho do projeto na VPS, igual ao handle_path do Caddyfile (ex.: /algebrico)"
         type: string
         required: true
       node-version:
-        description: Versão do Node no build quando o repo não tem .nvmrc
+        description: "Versão do Node no build quando o repo não tem .nvmrc"
         type: string
         default: "22"
       build-args:
-        description: Build args extras, um por linha (NOME=valor)
+        description: "Build args extras, um por linha (NOME=valor)"
         type: string
         default: ""
     secrets:
