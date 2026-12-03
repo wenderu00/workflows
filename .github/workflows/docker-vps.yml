@@ -1,0 +1,95 @@
+name: Docker para a VPS
+
+# Workflow reutilizável: constrói a imagem estática do projeto (Dockerfile do próprio repo),
+# publica em ghcr.io/<dono>/<servico>:latest e, se os secrets existirem, atualiza o serviço
+# na VPS (repo wenderu00/vps, clonado em ~/vps).
+#
+# O Dockerfile do projeto precisa aceitar os build args NODE_VERSION e NEXT_PUBLIC_BASE_PATH.
+# Secrets (passe com `secrets: inherit`): VPS_HOST, VPS_USER, VPS_SSH_KEY
+on:
+  workflow_call:
+    inputs:
+      servico:
+        description: Nome do serviço no docker-compose da VPS e da imagem no ghcr (ex.: algebrico)
+        type: string
+        required: true
+      base-path:
+        description: Caminho do projeto na VPS, igual ao handle_path do Caddyfile (ex.: /algebrico)
+        type: string
+        required: true
+      node-version:
+        description: Versão do Node no build quando o repo não tem .nvmrc
+        type: string
+        default: "22"
+      build-args:
+        description: Build args extras, um por linha (NOME=valor)
+        type: string
+        default: ""
+    secrets:
+      VPS_HOST:
+        required: false
+      VPS_USER:
+        required: false
+      VPS_SSH_KEY:
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - id: node
+        name: Versão do Node
+        env:
+          PADRAO: ${{ inputs.node-version }}
+        run: |
+          if [ -f .nvmrc ]; then v=$(tr -d ' v\n\r' < .nvmrc); else v="$PADRAO"; fi
+          echo "versao=${v:-$PADRAO}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: |
+            NODE_VERSION=${{ steps.node.outputs.versao }}
+            NEXT_PUBLIC_BASE_PATH=${{ inputs.base-path }}
+            ${{ inputs.build-args }}
+          tags: ghcr.io/${{ github.repository_owner }}/${{ inputs.servico }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: vps-${{ inputs.servico }}
+      cancel-in-progress: false
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+    steps:
+      - name: Atualizar o container na VPS
+        if: env.VPS_HOST != ''
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            cd ~/vps
+            docker compose pull ${{ inputs.servico }}
+            docker compose up -d ${{ inputs.servico }}
+            docker image prune -f
+      - name: Sem secrets da VPS
+        if: env.VPS_HOST == ''
+        run: echo "Imagem publicada. Defina VPS_HOST, VPS_USER e VPS_SSH_KEY para atualizar a VPS sozinho."
