@@ -62,7 +62,10 @@ jobs:
             NODE_VERSION=${{ steps.node.outputs.versao }}
             NEXT_PUBLIC_BASE_PATH=${{ inputs.base-path }}
             ${{ inputs.build-args }}
-          tags: ghcr.io/${{ github.repository_owner }}/${{ inputs.servico }}:latest
+          # :sha-<commit> fica no ghcr para rollback (troque :latest por ela no compose da VPS).
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ inputs.servico }}:latest
+            ghcr.io/${{ github.repository_owner }}/${{ inputs.servico }}:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha
